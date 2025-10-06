@@ -35,13 +35,15 @@ export const apiClient = axios.create({
   baseURL: API_CONFIG.BASE_URL,
   timeout: API_CONFIG.TIMEOUT,
   headers: API_CONFIG.DEFAULT_HEADERS,
+  withCredentials: true, // Enable cookies for authentication
 });
 
 // --- Request Interceptor für JWT Token ---
 
 apiClient.interceptors.request.use(
   (config) => {
-    // JWT Token automatisch anhängen
+    // Hybrid-Auth: Sowohl Authorization-Header als auch Cookies
+    // Backend liest aus Cookies, Header als Fallback für Kompatibilität
     const token = localStorage.getItem("access");
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -89,11 +91,13 @@ export const createServiceClient = (baseURL: string) => {
     baseURL: `${API_CONFIG.BASE_URL}${baseURL}`,
     timeout: API_CONFIG.TIMEOUT,
     headers: API_CONFIG.DEFAULT_HEADERS,
+    withCredentials: true, // Enable cookies for authentication
   });
 
   // Gleiche Interceptors-Logik wie die Haupt-Instanz
   client.interceptors.request.use(
     (config) => {
+      // Hybrid-Auth: Sowohl Authorization-Header als auch Cookies
       const token = localStorage.getItem("access");
       if (token) {
         config.headers.Authorization = `Bearer ${token}`;
