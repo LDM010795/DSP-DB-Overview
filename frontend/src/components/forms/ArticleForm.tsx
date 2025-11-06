@@ -8,7 +8,7 @@ import { learningAPI } from "../../services/learningApi";
 
 const schema = z.object({
   moduleId: z.string().min(1, "Modul wählen"),
-  chapterId: z.string().optional(), // Optional chapter assignment
+  chapterId: z.string().min(1, "Kapitel wählen"),
   cloudUrl: z.string().url("Ungültige Cloud-URL"),
 });
 
@@ -63,7 +63,7 @@ interface ArticleFormProps {
   initialData?: {
     id: number;
     moduleId: string;
-    chapterId?: string;
+    chapterId: string;
     cloudUrl: string;
   };
   moduleId?: number; // New prop for pre-selecting module
@@ -229,7 +229,7 @@ const ArticleForm: React.FC<ArticleFormProps> = ({
       try {
         await learningAPI.updateArticle(initialData.id, {
           module_id: parseInt(data.moduleId || "0"),
-          chapter_id: data.chapterId ? parseInt(data.chapterId) : null,
+          chapter: parseInt(data.chapterId || "0"),
           title:
             data.cloudUrl?.split("/").pop()?.replace(".docx", "") || "Artikel",
           url: data.cloudUrl,

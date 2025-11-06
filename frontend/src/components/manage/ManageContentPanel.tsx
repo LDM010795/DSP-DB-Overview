@@ -6,9 +6,7 @@ import EditModal from "./EditModal";
 import ModuleForm from "../forms/ModuleForm";
 import VideoForm from "../forms/VideoForm";
 import ArticleForm from "../forms/ArticleForm";
-import SortableList from "./SortableList";
-import ChapterContentList from "./ChapterContentList";
-import { useEffect } from "react";
+import ChapterContentArticleLists from "./ChapterContentArticleLists";
 
 interface ModuleDetail {
   id: number;
@@ -26,15 +24,14 @@ interface ModuleDetail {
       video_url?: string;
       order: number;
     }[];
+    articles: {
+      id: number;
+      title: string;
+      url?: string,
+      order: number;
+    }[];
   }[];
-  contents?: {
-    id: number;
-    title: string;
-    description?: string;
-    video_url?: string;
-    order?: number;
-  }[];
-  articles: { id: number; title: string; url?: string }[];
+
 }
 
 const ManageContentPanel: React.FC = () => {
@@ -70,36 +67,6 @@ const ManageContentPanel: React.FC = () => {
     enabled: !!expanded,
   });
 
-  const [videoList, setVideoList] = useState<
-    {
-      id: number;
-      title: string;
-      description?: string;
-      video_url?: string;
-      order?: number;
-    }[]
-  >([]);
-  const [articleList, setArticleList] = useState<ModuleDetail["articles"]>([]);
-
-  useEffect(() => {
-    if (detailData) {
-      // Prüfen ob chapters existieren, sonst contents verwenden (Fallback)
-      if (detailData.chapters && detailData.chapters.length > 0) {
-        // Alle Videos aus allen Kapiteln sammeln
-        const allVideos = detailData.chapters.flatMap(
-          (chapter) => chapter.contents
-        );
-        setVideoList(allVideos);
-      } else if (detailData.contents) {
-        // Fallback für alte Struktur
-        setVideoList(detailData.contents);
-      } else {
-        setVideoList([]);
-      }
-      setArticleList(detailData.articles);
-    }
-  }, [detailData]);
-
   const [filter, setFilter] = useState<"all" | "public" | "private">("all");
 
   if (isLoading) return <p>Lade Module…</p>;
@@ -131,11 +98,10 @@ const ManageContentPanel: React.FC = () => {
           <button
             key={btn.id}
             onClick={() => setFilter(btn.id as "all" | "public" | "private")}
-            className={`px-4 py-2 rounded-md text-sm font-medium ${
-              filter === btn.id
-                ? "bg-[#ff863d] text-white"
-                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-            }`}
+            className={`px-4 py-2 rounded-md text-sm font-medium ${filter === btn.id
+              ? "bg-[#ff863d] text-white"
+              : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+              }`}
           >
             {btn.label}
           </button>
@@ -164,11 +130,10 @@ const ManageContentPanel: React.FC = () => {
               {/* Right group */}
               <div className="flex items-center space-x-3">
                 <span
-                  className={`text-xs px-2 py-1 rounded-full ${
-                    mod.is_public
-                      ? "bg-green-100 text-green-700"
-                      : "bg-yellow-100 text-yellow-700"
-                  }`}
+                  className={`text-xs px-2 py-1 rounded-full ${mod.is_public
+                    ? "bg-green-100 text-green-700"
+                    : "bg-yellow-100 text-yellow-700"
+                    }`}
                 >
                   {mod.is_public ? "Öffentlich" : "Privat"}
                 </span>
@@ -227,24 +192,150 @@ const ManageContentPanel: React.FC = () => {
                 {/* Videos */}
                 <div>
                   <h4 className="font-semibold mb-3 text-gray-700">
-                    Lernvideos
+                    Lernvideos und Lernbeiträge
                   </h4>
                   {detailData?.chapters && detailData.chapters.length > 0 ? (
-                    <ChapterContentList
+                    <ChapterContentArticleLists
                       chapters={detailData.chapters}
-                      onVideoOrderChange={(chapterId, newList) => {
+                      onItemOrderChange={(type, chapterId, newList) => {
                         // Sofort lokalen State aktualisieren für sofortige UI-Feedback
-                        if (detailData?.chapters) {
-                          const updatedChapters = detailData.chapters.map(
-                            (chapter) => {
-                              if (chapter.id === chapterId) {
+                        const updatedChapters = detailData.chapters.map(
+                          (chapter) => {
+                            if (chapter.id === chapterId) {
+                              if (type === "content") {
                                 return {
                                   ...chapter,
                                   contents: newList,
                                 };
                               }
-                              return chapter;
+                              else { // type === "article"
+                                return {
+                                  ...chapter,
+                                  articles: newList,
+                                };
+                              }
                             }
+                            return chapter;
+                          }
+                        );
+
+                        // React Query Cache sofort aktualisieren
+                        queryClient.setQueryData(
+                          ["module-detail", expanded],
+                          {
+                            ...detailData,
+                            chapters: updatedChapters,
+                          }
+                        );
+
+                        newList.forEach((item, idx) => {
+                          // Nur order aktualisieren - chapter bleibt unverändert
+                          if (type === "content") {
+                            learningAPI.updateVideo(item.id, {
+                              order: idx + 1,
+                            });
+                          }
+                          else { // type === "article"
+                            learningAPI.updateArticle(item.id, {
+                              module_id: mod.id,
+                              chapter: chapterId,
+                              title: item.title,
+                              url: item.url,
+                              order: idx + 1,
+                            })
+                          }
+                        });
+                        // Cache invalidieren für UI-Update
+                        queryClient.invalidateQueries({
+                          queryKey: ["modules-all"],
+                        });
+                        queryClient.invalidateQueries({
+                          queryKey: ["module-detail", expanded],
+                        });
+                      }}
+                      onItemEdit={(type, chapterId, item) => {
+                        let itemType = null;
+                        if (type === "content")
+                          itemType = "video";
+                        else // type === "article"
+                          itemType = "article";
+
+                        let initialData = null;
+                        console.log("TEEEEST", item)
+                        if (type === "content")
+                          initialData = {
+                            title: item.title,
+                            description: item.description ?? "",
+                            video_url: item.video_url,
+                            chapterId: chapterId,
+                            moduleId: mod.id.toString(),
+                          };
+                        else // type === "article"
+                          initialData = {
+                            title: item.title,
+                            url: item.url,
+                            moduleId: mod.id.toString(),
+                            chapterId: chapterId,
+                          };
+
+                        setSelected({
+                          type: itemType,
+                          id: item.id,
+                          moduleId: mod.id,
+                          initialData: initialData,
+                        })
+                      }}
+                      onItemDelete={async (itemType, item) => {
+                        const itemToDeleteLabel = itemType === "content"
+                          ? `das Video "${item.title}"`
+                          : `den Lernbeitrag "${item.title}"`
+                        if (
+                          confirm(
+                            `Möchtest du ${itemToDeleteLabel} wirklich löschen?`
+                          )
+                        ) {
+                          const key = ["module-detail", expanded] as const;
+                          const prev = queryClient.getQueryData<any>(key);
+                          const next = {
+                            ...prev,
+                            chapters: prev?.chapters?.map((ch: any) => ({
+                              ...ch,
+                              contents:
+                                itemType === "content" ? ch.contents.filter((c: any) => c.id !== item.id) : ch.contents,
+                              articles:
+                                itemType === "article" ? ch.articles.filter((a: any) => a.id !== item.id) : ch.articles,
+                            })),
+                          };
+                          queryClient.setQueryData(key, next);
+
+                          try {
+                            if (itemType === "content") {
+                              await learningAPI.deleteVideo(item.id);
+                            } else { // itemType === "article"
+                              await learningAPI.deleteArticle(item.id);
+                            }
+                          } catch (e) {
+                            // Rollback bei Fehler
+                            queryClient.setQueryData(key, prev);
+                            console.error(e);
+                            alert("Löschen fehlgeschlagen.");
+                            return;
+                          }
+
+                          // Nach erfolgreichem DELETE erst invalidieren
+                          queryClient.invalidateQueries({ queryKey: ["modules-all"] });
+                          queryClient.invalidateQueries({ queryKey: ["module-detail", expanded] });
+                        }
+                      }}
+                      onChapterDelete={(chapter) => {
+                        if (
+                          confirm(
+                            `Möchtest du das Kapitel "${chapter.title}" mit allen Videos wirklich löschen?`
+                          )
+                        ) {
+                          // Sofort lokalen State aktualisieren für sofortige UI-Feedback
+                          const updatedChapters = detailData.chapters.filter(
+                            (c) => c.id !== chapter.id
                           );
 
                           // React Query Cache sofort aktualisieren
@@ -255,107 +346,6 @@ const ManageContentPanel: React.FC = () => {
                               chapters: updatedChapters,
                             }
                           );
-                        }
-
-                        newList.forEach((item, idx) => {
-                          // Nur order aktualisieren - chapter bleibt unverändert
-                          learningAPI.updateVideo(item.id, {
-                            order: idx + 1,
-                          });
-                        });
-                        // Cache invalidieren für UI-Update
-                        queryClient.invalidateQueries({
-                          queryKey: ["modules-all"],
-                        });
-                        queryClient.invalidateQueries({
-                          queryKey: ["module-detail", expanded],
-                        });
-                      }}
-                      onVideoEdit={(item) =>
-                        setSelected({
-                          type: "video",
-                          id: item.id,
-                          moduleId: mod.id,
-                          initialData: {
-                            title: item.title,
-                            description: item.description,
-                            video_url: item.video_url,
-                            moduleId: mod.id.toString(),
-                          },
-                        })
-                      }
-                      onVideoDelete={(item) => {
-                        if (
-                          confirm(
-                            `Möchtest du das Video "${item.title}" wirklich löschen?`
-                          )
-                        ) {
-                          // Sofort lokalen State aktualisieren für sofortige UI-Feedback
-                          if (detailData?.chapters) {
-                            const updatedChapters = detailData.chapters.map(
-                              (chapter) => {
-                                return {
-                                  ...chapter,
-                                  contents: chapter.contents.filter(
-                                    (content) => content.id !== item.id
-                                  ),
-                                };
-                              }
-                            );
-
-                            // React Query Cache sofort aktualisieren
-                            queryClient.setQueryData(
-                              ["module-detail", expanded],
-                              {
-                                ...detailData,
-                                chapters: updatedChapters,
-                              }
-                            );
-                          }
-
-                          learningAPI.deleteVideo(item.id);
-                          // Cache invalidieren für UI-Update
-                          queryClient.invalidateQueries({
-                            queryKey: ["modules-all"],
-                          });
-                          queryClient.invalidateQueries({
-                            queryKey: ["module-detail", expanded],
-                          });
-                        }
-                      }}
-                      onChapterDelete={(chapter) => {
-                        if (
-                          confirm(
-                            `Möchtest du das Kapitel "${chapter.title}" mit allen Videos wirklich löschen?`
-                          )
-                        ) {
-                          // Sofort lokalen State aktualisieren für sofortige UI-Feedback
-                          if (detailData?.chapters) {
-                            const updatedChapters = detailData.chapters.filter(
-                              (c) => c.id !== chapter.id
-                            );
-
-                            // React Query Cache sofort aktualisieren
-                            queryClient.setQueryData(
-                              ["module-detail", expanded],
-                              {
-                                ...detailData,
-                                chapters: updatedChapters,
-                              }
-                            );
-
-                            // Auch videoList sofort aktualisieren für Fallback-Anzeige
-                            if (updatedChapters.length === 0) {
-                              // Wenn alle Kapitel gelöscht wurden, videoList leeren
-                              setVideoList([]);
-                            } else {
-                              // Ansonsten videoList aus den verbleibenden Kapiteln neu berechnen
-                              const remainingVideos = updatedChapters.flatMap(
-                                (chapter) => chapter.contents
-                              );
-                              setVideoList(remainingVideos);
-                            }
-                          }
 
                           learningAPI.deleteChapter(chapter.id);
                           // Cache invalidieren für UI-Update
@@ -368,104 +358,8 @@ const ManageContentPanel: React.FC = () => {
                         }
                       }}
                     />
-                  ) : videoList && videoList.length > 0 ? (
-                    <SortableList
-                      items={videoList}
-                      onOrderChange={async (newList) => {
-                        setVideoList(newList);
-                        newList.forEach((item, idx) => {
-                          learningAPI.updateVideo(item.id, { order: idx + 1 });
-                        });
-                      }}
-                      onEdit={(item) =>
-                        setSelected({
-                          type: "video",
-                          id: item.id,
-                          moduleId: mod.id,
-                          initialData: {
-                            title: item.title,
-                            description: item.description,
-                            video_url: item.video_url,
-                            moduleId: mod.id.toString(),
-                          },
-                        })
-                      }
-                      onDelete={(item) => {
-                        if (
-                          confirm(
-                            `Möchtest du das Video "${item.title}" wirklich löschen?`
-                          )
-                        ) {
-                          learningAPI.deleteVideo(item.id);
-                          setVideoList((prev) =>
-                            prev.filter((v) => v.id !== item.id)
-                          );
-                        }
-                      }}
-                    />
                   ) : (
-                    <p className="text-sm text-gray-500">Keine Videos.</p>
-                  )}
-                </div>
-                {/* Articles */}
-                <div>
-                  <h4 className="font-semibold mb-3 text-gray-700">
-                    Lernbeiträge
-                  </h4>
-                  {articleList?.length === 0 && (
-                    <p className="text-sm text-gray-500">Keine Beiträge.</p>
-                  )}
-                  {articleList && (
-                    <SortableList
-                      items={articleList}
-                      onOrderChange={async (newList) => {
-                        setArticleList(newList);
-                        newList.forEach((item, idx) => {
-                          const payload = {
-                            order: idx + 1,
-                            title: item.title,
-                            url: item.url,
-                            module_id: mod.id,
-                          };
-                          console.log(
-                            `[DEBUG] Updating article ${item.id} with payload:`,
-                            payload
-                          );
-                          learningAPI.updateArticle(item.id, payload);
-                        });
-                      }}
-                      onEdit={(item) =>
-                        setSelected({
-                          type: "article",
-                          id: item.id,
-                          moduleId: mod.id,
-                          initialData: {
-                            title: item.title,
-                            url: item.url,
-                            moduleId: mod.id.toString(),
-                          },
-                        })
-                      }
-                      onDelete={(item) => {
-                        if (
-                          confirm(
-                            `Möchtest du den Artikel "${item.title}" wirklich löschen?`
-                          )
-                        ) {
-                          learningAPI.deleteArticle(item.id);
-                          setArticleList((prev) =>
-                            prev.filter((a) => a.id !== item.id)
-                          );
-                          // Cache invalidieren für UI-Update
-                          queryClient.invalidateQueries({
-                            queryKey: ["modules-all"],
-                          });
-                          queryClient.invalidateQueries({
-                            queryKey: ["module-detail", expanded],
-                          });
-                        }
-                      }}
-                    />
+                    <p className="text-sm text-gray-500">Keine Kapitel.</p>
                   )}
                 </div>
               </div>
@@ -500,10 +394,13 @@ const ManageContentPanel: React.FC = () => {
         {selected?.type === "article" && selected.id && selected.moduleId && (
           <ArticleForm
             mode="edit"
+            moduleId={selected.moduleId}
+            chapterId={selected.initialData?.chapterId as number}
             initialData={
               selected.initialData as {
                 id: number;
                 moduleId: string;
+                chapterId: string;
                 cloudUrl: string;
               }
             }

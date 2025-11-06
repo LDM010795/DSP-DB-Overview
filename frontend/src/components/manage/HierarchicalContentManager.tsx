@@ -378,7 +378,7 @@ const HierarchicalContentManager: React.FC = () => {
                 );
                 await learningAPI.updateArticle(draggedItem.id, {
                   module_id: draggedItem.moduleId!,
-                  chapter_id: draggedItem.chapterId!,
+                  chapter: draggedItem.chapterId!,
                   title: articles[draggedIndex].title,
                   url: articles[draggedIndex].url || "",
                   order: newOrder,

@@ -73,7 +73,7 @@ export interface ResourcePayload {
 
 export interface ArticlePayload {
   module_id: number;
-  chapter_id?: number | null;
+  chapter: number;
   title: string;
   url: string;
   order?: number;
@@ -81,7 +81,7 @@ export interface ArticlePayload {
 
 export interface ArticleFromCloudPayload {
   moduleId: string;
-  chapterId?: string;
+  chapterId: string;
   cloudUrl: string;
 }
 
@@ -130,7 +130,7 @@ export const learningAPI = {
    * Modul löschen
    */
   deleteModule: (id: string | number) =>
-    learningApi.delete(`/elearning/modules/${id}/`),
+    learningApi.delete(`/elearning/modules/${id}/delete/`),
 
   /**
    * Alle Module abrufen
@@ -161,7 +161,7 @@ export const learningAPI = {
    * Kapitel löschen
    */
   deleteChapter: (id: string | number) =>
-    learningApi.delete(`/elearning/modules/chapters/${id}/`),
+    learningApi.delete(`/elearning/modules/chapters/${id}/delete/`),
 
   /**
    * Alle Kapitel abrufen

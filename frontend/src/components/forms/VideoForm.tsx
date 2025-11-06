@@ -199,9 +199,9 @@ const VideoForm: React.FC<VideoFormProps> = ({
         "/api/elearning/modules/content/validate-video-url/",
         {
           method: "POST",
+          credentials: "include",
           headers: {
             "Content-Type": "application/json",
-            Authorization: `Bearer ${localStorage.getItem("access_token")}`,
           },
           body: JSON.stringify({ video_url: videoUrl }),
         }

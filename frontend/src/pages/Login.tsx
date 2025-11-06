@@ -60,12 +60,10 @@ const Login: React.FC = () => {
       setIsLoading(true);
       setError("");
 
+      console.log("LOGGING IN!!!!!!")
       // Authentifizierung durchführen
-      const tokens = await authService.login(username, password);
-
-      // Token im localStorage speichern
-      localStorage.setItem("access", tokens.access);
-      localStorage.setItem("refresh", tokens.refresh);
+      await authService.login(username, password);
+      
 
       // Zur ursprünglich angefragten Seite weiterleiten
       navigate(from, { replace: true });
