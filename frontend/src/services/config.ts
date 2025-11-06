@@ -35,46 +35,24 @@ export const apiClient = axios.create({
   baseURL: API_CONFIG.BASE_URL,
   timeout: API_CONFIG.TIMEOUT,
   headers: API_CONFIG.DEFAULT_HEADERS,
+  withCredentials: true,
 });
 
-// --- Request Interceptor für JWT Token ---
-
-apiClient.interceptors.request.use(
-  (config) => {
-    // JWT Token automatisch anhängen
-    const token = localStorage.getItem("access");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    // Logging für Debugging
-    console.log(
-      `📡 API Request: ${config.method?.toUpperCase()} ${config.url}`
-    );
-
-    return config;
-  },
-  (error) => {
-    console.error("❌ API Request Error:", error);
-    return Promise.reject(error);
-  }
-);
-
 // --- Response Interceptor für Fehlerbehandlung ---
-
 apiClient.interceptors.response.use(
   (response) => {
     console.log(`✅ API Response: ${response.status} ${response.config.url}`);
     return response;
   },
-  (error) => {
+  async (error) => {
     console.error("❌ API Response Error:", error);
 
     // Automatisches Logout bei 401-Fehlern
     if (error.response?.status === 401) {
-      localStorage.removeItem("access");
-      localStorage.removeItem("refresh");
-      window.location.href = "/login";
+      try {
+        await apiClient.post("/users/logout/", {}, { withCredentials: true });
+      } catch { /* ignore */ }
+      window.location.href = "/login"; ""
     }
 
     return Promise.reject(error);
@@ -89,18 +67,14 @@ export const createServiceClient = (baseURL: string) => {
     baseURL: `${API_CONFIG.BASE_URL}${baseURL}`,
     timeout: API_CONFIG.TIMEOUT,
     headers: API_CONFIG.DEFAULT_HEADERS,
+    withCredentials: true, // <-- wichtig für Cookies!
   });
 
-  // Gleiche Interceptors-Logik wie die Haupt-Instanz
+  // --- Request Interceptor ---
   client.interceptors.request.use(
     (config) => {
-      const token = localStorage.getItem("access");
-      if (token) {
-        config.headers.Authorization = `Bearer ${token}`;
-      }
-      console.log(
-        `📡 API Request: ${config.method?.toUpperCase()} ${config.url}`
-      );
+      // Kein Authorization-Header nötig — Cookies werden automatisch gesendet
+      console.log(`📡 API Request: ${config.method?.toUpperCase()} ${config.url}`);
       return config;
     },
     (error) => {
@@ -109,18 +83,37 @@ export const createServiceClient = (baseURL: string) => {
     }
   );
 
+  // --- Response Interceptor ---
   client.interceptors.response.use(
     (response) => {
       console.log(`✅ API Response: ${response.status} ${response.config.url}`);
       return response;
     },
-    (error) => {
+    async (error) => {
       console.error("❌ API Response Error:", error);
-      if (error.response?.status === 401) {
-        localStorage.removeItem("access");
-        localStorage.removeItem("refresh");
-        window.location.href = "/login";
+
+      // Automatischer Refresh + Logout-Handling
+      const status = error.response?.status;
+      const original = error.config;
+
+      // Wenn Access-Token abgelaufen (401), Refresh versuchen
+      if (status === 401 && !original._retry) {
+        original._retry = true;
+        try {
+          await client.post("/elearning/refresh/", {}, { withCredentials: true });
+          return client.request(original);
+        } catch {
+          console.warn("🔒 Refresh fehlgeschlagen, leite zu Login weiter...");
+          try {
+            await client.post("/elearning/users/logout/", {}, { withCredentials: true });
+          } catch {
+            /* ignore */
+          }
+          window.location.href = "/login";
+          return;
+        }
       }
+
       return Promise.reject(error);
     }
   );

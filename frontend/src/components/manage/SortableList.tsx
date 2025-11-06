@@ -15,6 +15,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { DragEndEvent } from "@dnd-kit/core";
+import { Trash2 } from "lucide-react";
 
 interface Item {
   id: number;
@@ -88,7 +89,7 @@ const SortableItem: React.FC<{
             }}
             aria-label="Löschen"
           >
-            🗑️
+            <Trash2 className="h-4 w-4" />
           </button>
         )}
       </div>

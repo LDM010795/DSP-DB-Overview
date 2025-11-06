@@ -40,8 +40,6 @@ interface NavigationItem {
 }
 
 const Layout: React.FC<LayoutProps> = ({ children }) => {
-  const isAuthed = authService.isAuthenticated();
-
   const [isSidebarOpen, setIsSidebarOpen] = useState(false); // Für Mobile
   const [isCollapsed, setIsCollapsed] = useState(false); // Für Desktop
   const [isManuallyCollapsed, setIsManuallyCollapsed] = useState(false); // Manuell eingeklappt
@@ -137,7 +135,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
     return location.pathname === path;
   };
 
-  if (!isAuthed) {
+  if (location.pathname === '/login') {
     // Einfaches Layout ohne Sidebar
     return <div className="min-h-screen bg-gray-50">{children}</div>;
   }

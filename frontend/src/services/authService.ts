@@ -1,35 +1,32 @@
 /**
- * Authentication Service für DSP Database Overview
- *
- * Dieser Service verwaltet die Authentifizierung und Autorisierung:
- * - JWT Token-basierte Authentifizierung
- * - Login/Logout-Funktionalität
- * - Token-Speicherung und -Validierung
- * - Integration mit dem E-Learning-Backend
- *
- * Features:
- * - Sichere Token-Verwaltung
- * - Automatische Token-Validierung
- * - Integration mit localStorage
- * - Fehlerbehandlung für Authentifizierungsfehler
- *
- * Author: DSP Development Team
- * Created: 10.07.2025
- * Version: 1.0.0
+ * Authentication Service – httponly-Cookie-basiertes JWT
+ * - Keine Token-Speicherung im localStorage
+ * - Browser sendet Http-Only-Cookies automatisch (axios withCredentials)
+ * - Logout löscht Cookies serverseitig
  */
 
 import { apiClient } from "./config";
 
 // --- Typen ---
 
-export interface TokenResponse {
-  access: string;
-  refresh: string;
-  user_id?: number;
-  username?: string;
+interface UserData {
+  date_joined: string;
+  email: string;
+  first_name: string;
+  force_password_change: boolean;
+  full_name: string;
+  /** Unique user identifier */
+  user_id: number;
+  is_active: boolean;
+
+  /** Staff permission flag for admin access */
   is_staff?: boolean;
+  /** Superuser permission flag for full admin access */
   is_superuser?: boolean;
-  force_password_change?: boolean;
+  last_login: string;
+  last_name: string;
+  /** Username for display and identification */
+  username: string;
 }
 
 export interface LoginCredentials {
@@ -47,18 +44,14 @@ export const authService = {
    * @param password - Passwort
    * @returns Promise mit Token-Response
    */
-  async login(username: string, password: string): Promise<TokenResponse> {
+  async login(username: string, password: string): Promise<void> {
     try {
-      const res = await apiClient.post<TokenResponse>("/elearning/token/", {
-        username,
-        password,
-      });
-
-      // Token im localStorage speichern
-      localStorage.setItem("access", res.data.access);
-      localStorage.setItem("refresh", res.data.refresh);
-
-      return res.data;
+      await apiClient.post(
+        "/elearning/token/",
+        { username, password, },
+        { withCredentials: true }
+      );
+      console.log("✅ Login erfolgreich (Cookies gesetzt)");
     } catch (error) {
       console.error("Login error:", error);
       throw error;
@@ -68,36 +61,38 @@ export const authService = {
   /**
    * Benutzer abmelden und Token entfernen
    */
-  logout() {
-    localStorage.removeItem("access");
-    localStorage.removeItem("refresh");
-    console.log("User logged out successfully");
+  async logout(): Promise<void> {
+    try {
+      await apiClient.post("/elearning/users/logout/", {}, { withCredentials: true });
+    } finally {
+      // optional: clientseitiger Cleanup (App-States o. Router)
+      console.log("Logged out");
+    }
   },
 
   /**
    * Prüfen ob Benutzer authentifiziert ist
-   *
-   * @returns true wenn Token vorhanden, false sonst
+   * erfolgreicher users/me Aufruf bedeutet Authentifizierung
    */
-  isAuthenticated(): boolean {
-    return !!localStorage.getItem("access");
+  async isAuthenticated(): Promise<boolean> {
+    try {
+      console.trace()
+      await apiClient.get("/elearning/users/me", { withCredentials: true });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  async getCurrentUser(): Promise<UserData> {
+    const res = await apiClient.get<UserData>("/elearning/users/me");
+    return res.data;
   },
 
   /**
-   * Aktuellen Access-Token abrufen
-   *
-   * @returns Access-Token oder null
+   * Access-Token refreshen
    */
-  getAccessToken(): string | null {
-    return localStorage.getItem("access");
-  },
-
-  /**
-   * Refresh-Token abrufen
-   *
-   * @returns Refresh-Token oder null
-   */
-  getRefreshToken(): string | null {
-    return localStorage.getItem("refresh");
+  async refresh(): Promise<void> {
+    await apiClient.post("/elearning/refresh/", {}, { withCredentials: true });
   },
 };
